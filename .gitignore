@@ -1,0 +1,17 @@
+# Dependencies & builds
+**/node_modules/
+**/.next/
+**/dist/
+**/build/
+
+# Env & secrets (examples only are committed)
+**/.env
+**/.env.local
+**/venv/
+.venv/
+
+# Logs & misc
+**/npm-debug.log*
+**/__pycache__/
+*.pyc
+.DS_Store

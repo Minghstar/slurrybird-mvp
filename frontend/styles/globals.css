@@ -1,0 +1,31 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: dark;
+}
+
+body {
+  @apply bg-charcoal text-cream antialiased;
+}
+
+.sb-chip {
+  @apply inline-flex items-center rounded-full border border-cream/20 bg-charcoal-soft/80 px-3 py-1 text-xs uppercase tracking-wide text-cream-muted;
+}
+
+.sb-panel {
+  @apply rounded-xl border border-cream/10 bg-charcoal-soft/60 p-4 shadow-panel backdrop-blur-sm;
+}
+
+.sb-btn {
+  @apply inline-flex items-center justify-center rounded-lg px-4 py-2 text-sm font-semibold transition hover:brightness-105 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-safety disabled:cursor-not-allowed disabled:opacity-50;
+}
+
+.sb-btn-primary {
+  @apply sb-btn bg-gradient-to-r from-field to-emerald-500 text-charcoal-deep;
+}
+
+.sb-btn-accent {
+  @apply sb-btn bg-gradient-to-r from-safety to-amber-300 text-charcoal-deep;
+}

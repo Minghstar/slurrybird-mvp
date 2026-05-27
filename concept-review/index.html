@@ -1,0 +1,674 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>SlurryBird.ai — Concept Review (v1)</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700&display=swap" rel="stylesheet" />
+    <style>
+      :root {
+        --charcoal: #1b1f24;
+        --charcoal-soft: #252a33;
+        --charcoal-deep: #12151a;
+        --cream: #f4f1ea;
+        --cream-muted: #c9c4b8;
+        --safety: #f2c84b;
+        --field: #2f9c6b;
+        --radius: 12px;
+        --shadow: 0 12px 40px rgba(0, 0, 0, 0.35);
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        font-family: "Outfit", system-ui, sans-serif;
+        background: linear-gradient(180deg, var(--charcoal-deep), var(--charcoal) 40%, var(--charcoal-soft));
+        color: var(--cream);
+        min-height: 100vh;
+        line-height: 1.5;
+      }
+      .concept-banner {
+        background: rgba(242, 200, 75, 0.12);
+        border-bottom: 1px solid rgba(242, 200, 75, 0.35);
+        padding: 0.5rem 1rem;
+        text-align: center;
+        font-size: 0.8rem;
+        color: var(--safety);
+      }
+      header.app-header {
+        border-bottom: 1px solid rgba(244, 241, 234, 0.1);
+        background: rgba(27, 31, 36, 0.85);
+        backdrop-filter: blur(8px);
+        position: sticky;
+        top: 0;
+        z-index: 50;
+      }
+      .header-inner {
+        max-width: 72rem;
+        margin: 0 auto;
+        padding: 1rem 1.25rem;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 1rem;
+        flex-wrap: wrap;
+      }
+      .logo {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        font-weight: 600;
+        font-size: 1.1rem;
+        color: var(--cream);
+        text-decoration: none;
+        cursor: pointer;
+      }
+      .logo-mark {
+        background: rgba(0, 0, 0, 0.4);
+        color: var(--safety);
+        padding: 0.25rem 0.5rem;
+        border-radius: 6px;
+        border: 1px solid rgba(242, 200, 75, 0.3);
+        font-size: 0.85rem;
+      }
+      nav.flow-nav {
+        display: flex;
+        gap: 0.35rem;
+        flex-wrap: wrap;
+      }
+      nav.flow-nav button {
+        font-family: inherit;
+        font-size: 0.8rem;
+        padding: 0.4rem 0.75rem;
+        border-radius: 8px;
+        border: 1px solid rgba(244, 241, 234, 0.15);
+        background: transparent;
+        color: var(--cream-muted);
+        cursor: pointer;
+      }
+      nav.flow-nav button:hover {
+        border-color: var(--safety);
+        color: var(--cream);
+      }
+      nav.flow-nav button.active {
+        background: rgba(47, 156, 107, 0.2);
+        border-color: var(--field);
+        color: var(--cream);
+      }
+      main {
+        max-width: 72rem;
+        margin: 0 auto;
+        padding: 2rem 1.25rem 4rem;
+      }
+      .screen {
+        display: none;
+        animation: fadeIn 0.35s ease;
+      }
+      .screen.active {
+        display: block;
+      }
+      @keyframes fadeIn {
+        from {
+          opacity: 0;
+          transform: translateY(6px);
+        }
+        to {
+          opacity: 1;
+          transform: none;
+        }
+      }
+      h1 {
+        font-size: clamp(2rem, 5vw, 2.75rem);
+        line-height: 1.15;
+        margin: 0 0 0.5rem;
+      }
+      h2 {
+        font-size: 1.5rem;
+        margin: 0 0 0.75rem;
+      }
+      .chip {
+        display: inline-block;
+        font-size: 0.7rem;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        padding: 0.25rem 0.75rem;
+        border-radius: 999px;
+        border: 1px solid rgba(47, 156, 107, 0.5);
+        color: var(--field);
+        margin-bottom: 1rem;
+      }
+      .tagline {
+        font-size: 1.2rem;
+        color: var(--field);
+        margin: 0 0 1rem;
+      }
+      .muted {
+        color: var(--cream-muted);
+      }
+      .panel {
+        background: rgba(37, 42, 51, 0.65);
+        border: 1px solid rgba(244, 241, 234, 0.1);
+        border-radius: var(--radius);
+        padding: 1.25rem;
+        box-shadow: var(--shadow);
+      }
+      .grid-2 {
+        display: grid;
+        gap: 2rem;
+      }
+      @media (min-width: 768px) {
+        .grid-2 {
+          grid-template-columns: 1.1fr 0.9fr;
+        }
+        .grid-3 {
+          display: grid;
+          grid-template-columns: 2fr 1fr;
+          gap: 1.25rem;
+        }
+      }
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        padding: 0.65rem 1.25rem;
+        border-radius: 8px;
+        font-weight: 600;
+        font-size: 0.9rem;
+        border: none;
+        cursor: pointer;
+        font-family: inherit;
+        transition: filter 0.15s;
+      }
+      .btn:hover {
+        filter: brightness(1.08);
+      }
+      .btn-primary {
+        background: linear-gradient(90deg, var(--field), #3ecf8e);
+        color: var(--charcoal-deep);
+      }
+      .btn-accent {
+        background: linear-gradient(90deg, var(--safety), #f5d76e);
+        color: var(--charcoal-deep);
+      }
+      .btn-ghost {
+        background: transparent;
+        border: 1px solid rgba(244, 241, 234, 0.2);
+        color: var(--cream);
+      }
+      .btn-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.75rem;
+        margin-top: 1.5rem;
+      }
+      ul.feature-list {
+        list-style: none;
+        padding: 0;
+        margin: 0;
+      }
+      ul.feature-list li {
+        display: flex;
+        gap: 0.5rem;
+        margin-bottom: 0.75rem;
+        font-size: 0.9rem;
+        color: var(--cream-muted);
+      }
+      ul.feature-list li::before {
+        content: "◆";
+        color: var(--safety);
+      }
+      label {
+        display: block;
+        font-size: 0.85rem;
+        font-weight: 500;
+        margin-bottom: 0.35rem;
+      }
+      input[type="text"],
+      textarea {
+        width: 100%;
+        padding: 0.6rem 0.75rem;
+        border-radius: 8px;
+        border: 1px solid rgba(244, 241, 234, 0.15);
+        background: rgba(18, 21, 26, 0.8);
+        color: var(--cream);
+        font-family: inherit;
+        font-size: 1rem;
+      }
+      textarea {
+        min-height: 4rem;
+        resize: vertical;
+      }
+      .dropzone {
+        border: 2px dashed rgba(244, 241, 234, 0.3);
+        border-radius: var(--radius);
+        padding: 2.5rem 1rem;
+        text-align: center;
+        background: rgba(37, 42, 51, 0.5);
+        margin: 1rem 0;
+      }
+      .thumb-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+        gap: 0.75rem;
+        margin-top: 1rem;
+      }
+      .thumb {
+        aspect-ratio: 4/3;
+        border-radius: 8px;
+        border: 1px solid rgba(244, 241, 234, 0.15);
+        overflow: hidden;
+        position: relative;
+      }
+      .road-mock {
+        width: 100%;
+        height: 100%;
+        min-height: 80px;
+        background: linear-gradient(180deg, #4a5568 0%, #2d3748 45%, #1a202c 100%);
+      }
+      .road-mock.large {
+        min-height: 200px;
+        position: relative;
+      }
+      .thumb span {
+        position: absolute;
+        bottom: 4px;
+        left: 4px;
+        font-size: 0.65rem;
+        background: rgba(0, 0, 0, 0.65);
+        padding: 2px 6px;
+        border-radius: 4px;
+      }
+      .loading-panel {
+        display: none;
+        align-items: center;
+        gap: 0.75rem;
+        margin-top: 1rem;
+        font-size: 0.9rem;
+        color: var(--cream-muted);
+      }
+      .loading-panel.show {
+        display: flex;
+      }
+      .spinner {
+        width: 1.25rem;
+        height: 1.25rem;
+        border: 2px solid rgba(244, 241, 234, 0.2);
+        border-top-color: var(--safety);
+        border-radius: 50%;
+        animation: spin 0.8s linear infinite;
+      }
+      .spinner.large {
+        width: 2.5rem;
+        height: 2.5rem;
+        margin: 0 auto 1.5rem;
+        display: block;
+      }
+      @keyframes spin {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+      .severity-card {
+        border-radius: var(--radius);
+        padding: 1.25rem;
+        border: 1px solid rgba(242, 200, 75, 0.6);
+        background: rgba(242, 200, 75, 0.08);
+        color: var(--safety);
+      }
+      .severity-card .score {
+        font-size: 1.75rem;
+        font-weight: 700;
+        margin: 0.5rem 0;
+      }
+      table.stats {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 0.9rem;
+      }
+      table.stats td {
+        padding: 0.5rem 0.75rem;
+        border-bottom: 1px solid rgba(244, 241, 234, 0.08);
+      }
+      table.stats td:last-child {
+        text-align: right;
+        font-weight: 600;
+        color: var(--safety);
+      }
+      .compare-images {
+        display: grid;
+        gap: 1rem;
+        margin-top: 1rem;
+      }
+      @media (min-width: 640px) {
+        .compare-images {
+          grid-template-columns: 1fr 1fr;
+        }
+      }
+      .image-frame {
+        border-radius: 8px;
+        overflow: hidden;
+        border: 1px solid rgba(244, 241, 234, 0.12);
+        background: #111;
+      }
+      .image-frame.annotated {
+        border-color: rgba(47, 156, 107, 0.5);
+      }
+      .image-frame figcaption {
+        font-size: 0.7rem;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: var(--cream-muted);
+        margin-bottom: 0.35rem;
+      }
+      .bbox {
+        position: absolute;
+        border: 2px solid;
+        border-radius: 2px;
+        font-size: 0.55rem;
+        font-weight: 600;
+        padding: 1px 4px;
+        white-space: nowrap;
+        transform: translateY(-100%);
+      }
+      .bbox.crack {
+        border-color: #f2a84b;
+        color: #f2a84b;
+      }
+      .bbox.pothole {
+        border-color: #e74c6b;
+        color: #e74c6b;
+      }
+      .bbox.wear {
+        border-color: #b8b464;
+        color: #b8b464;
+      }
+      .disclaimer {
+        font-size: 0.85rem;
+        color: var(--cream-muted);
+        border-left: 3px solid var(--field);
+        padding-left: 0.75rem;
+        margin-top: 1rem;
+      }
+      footer {
+        max-width: 72rem;
+        margin: 0 auto;
+        padding: 1.5rem 1.25rem;
+        border-top: 1px solid rgba(244, 241, 234, 0.1);
+        font-size: 0.75rem;
+        color: var(--cream-muted);
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        gap: 0.5rem;
+      }
+      @media print {
+        .concept-banner,
+        nav.flow-nav,
+        .no-print,
+        footer .no-print-hint {
+          display: none !important;
+        }
+        header.app-header {
+          position: static;
+        }
+        .screen {
+          display: block !important;
+          page-break-after: always;
+        }
+        .screen:last-child {
+          page-break-after: auto;
+        }
+        body {
+          background: #fff;
+          color: #111;
+        }
+        .panel,
+        .severity-card {
+          box-shadow: none;
+          border-color: #ccc;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <p class="concept-banner">
+      <strong>Concept review v1</strong> — Static HTML prototype (no backend). Print → Save as PDF to export all screens.
+    </p>
+
+    <header class="app-header">
+      <div class="header-inner">
+        <a class="logo" href="#" data-goto="landing"><span class="logo-mark">SB</span> SlurryBird.ai</a>
+        <nav class="flow-nav no-print" aria-label="Workflow screens">
+          <button type="button" data-goto="landing" class="active">1. Home</button>
+          <button type="button" data-goto="project">2. Project</button>
+          <button type="button" data-goto="upload">3. Upload</button>
+          <button type="button" data-goto="processing">4. Processing</button>
+          <button type="button" data-goto="results">5. Results</button>
+          <button type="button" data-goto="export">6. Export</button>
+        </nav>
+      </div>
+    </header>
+
+    <main>
+      <section id="screen-landing" class="screen active" aria-label="Landing">
+        <div class="grid-2">
+          <div>
+            <span class="chip">Concept · ML-ready architecture</span>
+            <h1>SlurryBird.ai</h1>
+            <p class="tagline">AI-powered pavement inspection reports in minutes.</p>
+            <p class="muted">
+              Upload drone or field photos, run defect detection, review annotated results, and export inspection
+              summaries. AI assists engineering judgment—it does not replace it.
+            </p>
+            <div class="btn-row no-print">
+              <button type="button" class="btn btn-accent" data-goto="project">Start Inspection</button>
+              <button type="button" class="btn btn-ghost" data-goto="results">View sample results</button>
+            </div>
+          </div>
+          <aside class="panel">
+            <p class="muted" style="font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.05em">MVP flow</p>
+            <p style="font-weight: 600; margin: 0.5rem 0 1rem">Field-to-report in one workflow</p>
+            <ul class="feature-list">
+              <li>Create inspection project (name, location, notes)</li>
+              <li>Upload multiple pavement images</li>
+              <li>AI detects cracks, potholes, wear, markings, assets</li>
+              <li>Review severity and narrative summary</li>
+              <li>Export PDF and CSV for stakeholders</li>
+            </ul>
+          </aside>
+        </div>
+      </section>
+
+      <section id="screen-project" class="screen" aria-label="New project">
+        <p class="muted" style="font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.05em">Step 1</p>
+        <h2>New inspection project</h2>
+        <p class="muted">Create a workspace to collect images before analysis.</p>
+        <div class="panel" style="max-width: 32rem; margin-top: 1.5rem">
+          <label for="project-name">Project name</label>
+          <input id="project-name" type="text" value="El Camino Real — Segment A" />
+          <label for="location" style="margin-top: 1rem">Road / location</label>
+          <input id="location" type="text" value="Northbound lane, KM 4.2–4.8" />
+          <label for="notes" style="margin-top: 1rem">Notes (optional)</label>
+          <textarea id="notes">Post-winter survey. Drone pass at 40m AGL, clear weather.</textarea>
+          <div class="btn-row no-print">
+            <button type="button" class="btn btn-primary" data-goto="upload">Continue to upload</button>
+          </div>
+        </div>
+      </section>
+
+      <section id="screen-upload" class="screen" aria-label="Upload">
+        <p class="muted" style="font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.05em">Step 2</p>
+        <h2>Upload road images</h2>
+        <p class="muted">Drone frames or phone photos — JPG or PNG. All files stay in this project.</p>
+        <div class="grid-2" style="margin-top: 1.5rem">
+          <div class="panel">
+            <div class="dropzone">
+              <p style="font-weight: 600; margin: 0">Drag &amp; drop images here</p>
+              <p class="muted" style="font-size: 0.85rem; margin: 0.5rem 0 0">or click to browse (concept mockup)</p>
+            </div>
+            <p class="muted" style="font-size: 0.8rem">4 files selected · 18.2 MB total</p>
+            <div class="btn-row no-print">
+              <button type="button" class="btn btn-primary" id="btn-analyze">Analyze Pavement</button>
+            </div>
+            <div class="loading-panel" id="loading-panel">
+              <span class="spinner" aria-hidden="true"></span>
+              <div>
+                <div>Detecting pavement defects…</div>
+<div style="font-size: 0.8rem">Generating inspection summary…</div>
+              </div>
+            </div>
+          </div>
+          <div>
+            <p style="font-weight: 600; font-size: 0.9rem">Preview</p>
+            <div class="thumb-grid">
+              <div class="thumb"><div class="road-mock"></div><span>IMG_1042.jpg</span></div>
+              <div class="thumb"><div class="road-mock"></div><span>IMG_1043.jpg</span></div>
+              <div class="thumb"><div class="road-mock"></div><span>IMG_1044.jpg</span></div>
+              <div class="thumb"><div class="road-mock"></div><span>IMG_1045.jpg</span></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="screen-processing" class="screen" aria-label="Processing">
+        <p class="muted" style="font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.05em">Step 3</p>
+        <h2>AI processing</h2>
+        <div class="panel" style="max-width: 28rem; text-align: center; padding: 3rem 2rem; margin-top: 1.5rem">
+          <span class="spinner large" aria-hidden="true"></span>
+          <p style="font-weight: 600; margin: 0">Detecting pavement defects…</p>
+          <p class="muted" style="margin: 0.75rem 0 0">Generating inspection summary…</p>
+          <p class="muted" style="font-size: 0.8rem; margin-top: 1.5rem">
+            Image → detector → bounding boxes → annotated overlay → saved to project
+          </p>
+        </div>
+        <div class="btn-row no-print">
+          <button type="button" class="btn btn-primary" data-goto="results">View results (demo)</button>
+        </div>
+      </section>
+
+      <section id="screen-results" class="screen" aria-label="Results">
+        <p class="muted" style="font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.05em">Step 4</p>
+        <h2>El Camino Real — Segment A</h2>
+        <p class="muted" style="font-size: 0.85rem; margin: 0 0 1rem">Inspected 19 May 2026 · 21 flagged cues (sample)</p>
+        <div class="btn-row no-print" style="margin-top: 0">
+          <button type="button" class="btn btn-accent" data-goto="export">Export PDF</button>
+          <button type="button" class="btn btn-ghost">Export CSV</button>
+        </div>
+        <div class="grid-3" style="margin-top: 1.5rem">
+          <div class="panel">
+            <p style="font-weight: 600; margin: 0 0 0.5rem">Visual comparison</p>
+            <div class="compare-images">
+              <figure class="image-frame">
+                <figcaption>Original</figcaption>
+                <div class="road-mock large" aria-hidden="true"></div>
+              </figure>
+              <figure class="image-frame annotated">
+                <figcaption>Annotated</figcaption>
+                <div class="road-mock large" aria-hidden="true">
+                  <div class="bbox crack" style="left: 12%; top: 42%; width: 28%; height: 4%">crack 78%</div>
+                  <div class="bbox crack" style="left: 55%; top: 38%; width: 18%; height: 3%">crack 71%</div>
+                  <div class="bbox pothole" style="left: 38%; top: 58%; width: 12%; height: 10%">pothole 82%</div>
+                  <div class="bbox wear" style="left: 68%; top: 52%; width: 22%; height: 14%">surface_wear 64%</div>
+                </div>
+              </figure>
+            </div>
+          </div>
+          <aside>
+            <div class="severity-card">
+              <p style="font-size: 0.7rem; text-transform: uppercase; margin: 0; opacity: 0.8">Severity (MVP)</p>
+              <p class="score">Medium</p>
+              <p style="font-size: 0.75rem; margin: 0; opacity: 0.85">Demo score. PCI / ASTM integration planned.</p>
+            </div>
+            <div class="panel" style="margin-top: 1rem">
+              <p style="font-weight: 600; margin: 0 0 0.75rem">Detection statistics</p>
+              <table class="stats">
+                <tbody>
+                  <tr><td>Cracks</td><td>14</td></tr>
+                  <tr><td>Potholes</td><td>2</td></tr>
+                  <tr><td>Surface wear</td><td>5</td></tr>
+                  <tr><td>Faded markings</td><td>0</td></tr>
+                  <tr><td>Utility covers / assets</td><td>0</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </aside>
+        </div>
+        <div class="panel" style="margin-top: 1.25rem">
+          <p style="font-weight: 600; margin: 0 0 0.5rem">AI-assisted summary</p>
+          <p class="muted" style="margin: 0; font-size: 1.05rem">
+            This roadway section shows moderate longitudinal cracking with localized surface deterioration near the curb
+            lane. Several elongated distress features are consistent with thermal cracking; one depressed area suggests
+            early pothole formation. Recommend field verification before maintenance prioritization.
+          </p>
+          <p class="disclaimer">
+            <strong>Engineering note:</strong> AI assists inspection workflows. Findings require qualified engineer review
+            and must not be used as the sole basis for contractual acceptance.
+          </p>
+        </div>
+      </section>
+
+      <section id="screen-export" class="screen" aria-label="Export">
+        <p class="muted" style="font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.05em">Step 5</p>
+        <h2>Export inspection report</h2>
+        <p class="muted">PDF and CSV deliverables for maintenance planning and stakeholder review.</p>
+        <div class="panel" style="margin-top: 1.5rem; max-width: 40rem">
+          <p style="font-weight: 600; margin: 0 0 0.75rem">PDF report includes</p>
+          <ul class="feature-list">
+            <li>Project name and inspection date</li>
+            <li>Original and annotated images</li>
+            <li>Issue counts by defect type</li>
+            <li>Severity rating and AI narrative summary</li>
+          </ul>
+          <p style="font-weight: 600; margin: 1.5rem 0 0.75rem">CSV export includes</p>
+          <ul class="feature-list">
+            <li>Defect type, confidence, bounding box coordinates</li>
+          </ul>
+          <div class="btn-row no-print">
+            <button type="button" class="btn btn-accent" onclick="window.print()">Print / Save as PDF</button>
+            <button type="button" class="btn btn-ghost" data-goto="landing">Back to home</button>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <span>SlurryBird.ai · Concept review v1 · Static HTML</span>
+      <span class="no-print-hint no-print">⌘P / Ctrl+P exports all workflow screens</span>
+    </footer>
+
+    <script>
+      const screens = ["landing", "project", "upload", "processing", "results", "export"];
+
+      function showScreen(id) {
+        screens.forEach((s) => {
+          const el = document.getElementById("screen-" + s);
+          if (el) el.classList.toggle("active", s === id);
+        });
+        document.querySelectorAll("nav.flow-nav button").forEach((btn) => {
+          btn.classList.toggle("active", btn.dataset.goto === id);
+        });
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      }
+
+      document.querySelectorAll("[data-goto]").forEach((el) => {
+        el.addEventListener("click", (e) => {
+          e.preventDefault();
+          const id = el.dataset.goto;
+          if (id) showScreen(id);
+        });
+      });
+
+      document.getElementById("btn-analyze")?.addEventListener("click", () => {
+        const loading = document.getElementById("loading-panel");
+        loading?.classList.add("show");
+        setTimeout(() => {
+          loading?.classList.remove("show");
+          showScreen("results");
+        }, 2200);
+      });
+    </script>
+  </body>
+</html>
