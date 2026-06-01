@@ -21,7 +21,7 @@ alter table public.detections
     add column if not exists mosaic_bbox_y int,
     add column if not exists mosaic_bbox_width int,
     add column if not exists mosaic_bbox_height int;
-
+ 
 alter table public.projects
     add column if not exists location text,
     add column if not exists notes text,

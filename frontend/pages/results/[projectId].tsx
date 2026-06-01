@@ -1,7 +1,13 @@
 import Head from "next/head";
+import Link from "next/link";
 import { useRouter } from "next/router";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { downloadDetectionsCsv, downloadInspectionPdf } from "../../lib/exportReport";
+import { SegmentMap } from "../../components/SegmentMap";
+import {
+  downloadDetectionsCsv,
+  downloadDetectionsGeoJson,
+  downloadInspectionPdf,
+} from "../../lib/exportReport";
 import type { ProjectPayload, SeverityLevel } from "../../lib/types";
 import { defectLabels } from "../../lib/types";
 
@@ -37,7 +43,7 @@ export default function ResultsPage() {
         const res = await fetch(`/api/projects/${projectId}`);
         const payload = await res.json();
         if (!res.ok) {
-          throw new Error(payload?.error || "Unable to retrieve inspection results.");
+          throw new Error(payload?.error || "Unable to retrieve segment results.");
         }
         if (!cancelled) {
           setData(payload as ProjectPayload);
@@ -88,16 +94,21 @@ export default function ResultsPage() {
     downloadDetectionsCsv(data.project, data.detections);
   }, [data]);
 
+  const handleGeoJson = useCallback(() => {
+    if (!data) return;
+    downloadDetectionsGeoJson(data.project, data.detections);
+  }, [data]);
+
   if (!projectId || loading) {
     return (
       <>
         <Head>
-          <title>Inspection results · SlurryBird.ai</title>
+          <title>Segment results · SlurryBird.ai</title>
         </Head>
         <div className="flex items-center justify-center py-40 text-sm text-cream-muted">
           <span className="flex items-center gap-3">
             <span className="h-8 w-8 animate-spin rounded-full border border-cream/20 border-t-safety" />
-            Pulling annotated inspection data…
+            Loading segment inspection…
           </span>
         </div>
       </>
@@ -108,23 +119,20 @@ export default function ResultsPage() {
     return (
       <>
         <Head>
-          <title>Inspection unavailable · SlurryBird.ai</title>
+          <title>Segment unavailable · SlurryBird.ai</title>
         </Head>
         <div className="sb-panel mx-auto mt-14 max-w-lg border-red-400/70 bg-red-500/15 text-red-50">
-          {loadError || "No inspection record was found."}
-          <button
-            type="button"
-            className="mt-4 underline"
-            onClick={() => router.push("/upload")}
-          >
-            Launch a fresh upload
+          {loadError || "No segment record was found."}
+          <button type="button" className="mt-4 underline" onClick={() => router.push("/upload")}>
+            Start a new segment
           </button>
         </div>
       </>
     );
   }
 
-  const title = `${data.project.name} · Inspection · SlurryBird.ai`;
+  const title = `${data.project.name} · Segment · SlurryBird.ai`;
+  const withCoords = data.detections.filter((d) => d.lat != null && d.lng != null).length;
 
   return (
     <>
@@ -132,17 +140,27 @@ export default function ResultsPage() {
         <title>{title}</title>
       </Head>
 
-      <div className="space-y-10">
+      <div className="space-y-8">
+        <div className="rounded-xl border border-safety/40 bg-safety/10 px-4 py-3 text-sm text-cream-muted">
+          {data.detections.length === 0
+            ? "Georeferenced corridor map is ready. Automated distress cues require a trained detection model — none are shown until that is configured."
+            : "AI-assisted distress cues on the corridor map. Verify every flag before design or construction decisions."}
+        </div>
+
         <div className="flex flex-wrap items-start justify-between gap-4">
-          <div className="space-y-3">
-            <p className="text-xs uppercase tracking-wide text-cream-muted">Inspection report</p>
+          <div className="space-y-2">
+            <p className="text-xs uppercase tracking-wide text-cream-muted">Segment inspection</p>
             <h1 className="text-3xl font-semibold text-cream">{data.project.name}</h1>
+            {data.project.location && (
+              <p className="text-sm text-cream-muted">{data.project.location}</p>
+            )}
             <p className="text-sm text-cream-muted">
-              Captured {new Date(data.project.created_at).toLocaleString()} · {data.detections.length} flagged cue
+              {new Date(data.project.created_at).toLocaleString()} · {data.detections.length} flagged cue
               {data.detections.length === 1 ? "" : "s"}
+              {withCoords > 0 && ` · ${withCoords} with map coordinates`}
             </p>
           </div>
-          <div className="flex flex-wrap gap-3">
+          <div className="flex flex-wrap gap-2">
             <button
               type="button"
               disabled={Boolean(exportBusy)}
@@ -161,67 +179,75 @@ export default function ResultsPage() {
             <button
               type="button"
               className="sb-btn border border-cream/25 bg-transparent text-cream hover:border-field"
-              onClick={() => router.push(`/results/${projectId}/map`)}
+              onClick={handleGeoJson}
             >
-              Map view
+              Export GeoJSON
             </button>
+            <Link
+              href={`/results/${projectId}/map`}
+              className="sb-btn border border-cream/25 bg-transparent text-cream hover:border-field inline-flex items-center px-4 py-2"
+            >
+              Full-screen map
+            </Link>
             <button
               type="button"
               className="sb-btn border border-cream/25 bg-transparent text-cream hover:border-safety"
               onClick={() => router.push("/upload")}
             >
-              New capture
+              New segment
             </button>
           </div>
         </div>
 
+        <section className="space-y-3">
+          <p className="text-sm font-semibold text-cream">Corridor map</p>
+          <SegmentMap
+            orthomosaic={data.orthomosaic}
+            detections={data.detections}
+            heightClass="h-[min(50vh,480px)]"
+          />
+        </section>
+
         <section className="grid gap-4 lg:grid-cols-3">
-          <div className="sb-panel lg:col-span-2">
-            <p className="text-sm font-semibold text-cream">Visual comparison</p>
-            <div className="mt-4 grid gap-4 md:grid-cols-2">
-              <div className="space-y-2">
-                <span className="text-xs uppercase text-cream-muted">Original</span>
-                <div className="overflow-hidden rounded-lg border border-cream/15 bg-black/30">
-                  {data.project.original_image_url ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
-                      src={data.project.original_image_url}
-                      alt="Original capture"
-                      className="h-64 w-full object-cover md:h-80"
-                    />
-                  ) : (
-                    <p className="p-10 text-center text-sm text-cream-muted">Unavailable</p>
-                  )}
-                </div>
-              </div>
-              <div className="space-y-2">
-                <span className="text-xs uppercase text-cream-muted">Annotated overlay</span>
-                <div className="overflow-hidden rounded-lg border border-field/60 bg-black/40">
-                  {data.project.annotated_image_url ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
-                      src={data.project.annotated_image_url}
-                      alt="Annotated analysis"
-                      className="h-64 w-full object-cover md:h-80"
-                    />
-                  ) : (
-                    <p className="p-10 text-center text-sm text-cream-muted">Unavailable</p>
-                  )}
-                </div>
-              </div>
+          <div className="sb-panel lg:col-span-2 space-y-4">
+            <p className="text-sm font-semibold text-cream">Annotated orthomosaic (preview)</p>
+            <div className="overflow-hidden rounded-lg border border-field/60 bg-black/40">
+              {data.project.annotated_image_url ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={data.project.annotated_image_url}
+                  alt="Annotated orthomosaic"
+                  className="max-h-[420px] w-full object-contain"
+                />
+              ) : (
+                <p className="p-10 text-center text-sm text-cream-muted">Preview unavailable</p>
+              )}
             </div>
+
+            {data.project_images && data.project_images.length > 0 && (
+              <div>
+                <p className="text-sm font-semibold text-cream">Optional field photos</p>
+                <div className="mt-3 grid gap-3 sm:grid-cols-3">
+                  {data.project_images.map((img) => (
+                    <div key={img.id} className="overflow-hidden rounded-lg border border-cream/10">
+                      {img.public_url && (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img src={img.public_url} alt={img.original_filename ?? "Field photo"} className="h-32 w-full object-cover" />
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
 
           <aside className="space-y-4">
             <div className={`sb-panel border px-5 py-4 ${severityAccent(data.project.severity)}`}>
               <p className="text-xs uppercase tracking-wide opacity-70">Severity</p>
               <p className="mt-3 text-2xl font-semibold">{data.project.severity ?? "Unscored"}</p>
-              <p className="mt-4 text-xs leading-snug opacity-80">
-                Heuristic/OpenCV-derived score aimed at stakeholder demos—not a calibrated PCI equivalent.
-              </p>
             </div>
             <div className="sb-panel space-y-3">
-              <p className="text-sm font-semibold text-cream">Defect taxonomy</p>
+              <p className="text-sm font-semibold text-cream">Cue counts</p>
               <dl className="space-y-2 text-sm">
                 {orderedCategories.map((key) => (
                   <div key={key} className="flex items-center justify-between rounded-lg bg-black/30 px-3 py-2">
@@ -234,25 +260,45 @@ export default function ResultsPage() {
           </aside>
         </section>
 
-        <section className="sb-panel grid gap-4 md:grid-cols-[minmax(0,0.9fr)_minmax(0,1fr)] md:gap-10">
-          <div>
-            <p className="text-sm font-semibold text-cream">AI-assisted summary</p>
-            <p className="mt-3 text-lg leading-relaxed text-cream-muted">
-              {data.project.summary ??
-                "The analyzer did not return narrative commentary for this inspection."}
+        <section className="sb-panel overflow-x-auto">
+          <p className="text-sm font-semibold text-cream">Detection list</p>
+          {data.detections.length === 0 ? (
+            <p className="mt-3 text-sm text-cream-muted">No cues flagged on this segment.</p>
+          ) : (
+            <table className="mt-4 w-full min-w-[32rem] text-left text-sm">
+              <thead className="text-xs uppercase text-cream-muted">
+                <tr>
+                  <th className="pb-2 pr-4">Type</th>
+                  <th className="pb-2 pr-4">Confidence</th>
+                  <th className="pb-2 pr-4">Latitude</th>
+                  <th className="pb-2">Longitude</th>
+                </tr>
+              </thead>
+              <tbody className="text-cream-muted">
+                {data.detections.map((d) => (
+                  <tr key={d.id} className="border-t border-cream/10">
+                    <td className="py-2 pr-4 text-cream">{defectLabels[d.type] ?? d.type}</td>
+                    <td className="py-2 pr-4">{(d.confidence * 100).toFixed(0)}%</td>
+                    <td className="py-2 pr-4">{d.lat != null ? d.lat.toFixed(6) : "—"}</td>
+                    <td className="py-2">{d.lng != null ? d.lng.toFixed(6) : "—"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </section>
+
+        <section className="sb-panel">
+          <p className="text-sm font-semibold text-cream">Summary</p>
+          <p className="mt-3 text-lg leading-relaxed text-cream-muted">
+            {data.project.summary ?? "No summary returned for this segment."}
+          </p>
+          {data.project.notes && (
+            <p className="mt-4 text-sm text-cream-muted">
+              <span className="font-medium text-cream">Notes: </span>
+              {data.project.notes}
             </p>
-          </div>
-          <div className="rounded-xl border border-cream/10 bg-black/35 p-4 text-sm leading-relaxed text-cream-muted">
-            <p className="font-semibold text-cream">
-              Transparency note ·{" "}
-              <span className="text-field">engineering preview</span>
-            </p>
-            <ul className="mt-3 list-disc space-y-2 pl-4">
-              <li>Boxes reflect OpenCV morphology heuristics, not trained classifiers.</li>
-              <li>Swap in Ultralytics YOLOv8 or Roboflow inside `DetectionProvider` to harden fidelity.</li>
-              <li>Never use this MVP verdict alone for contractual acceptance testing.</li>
-            </ul>
-          </div>
+          )}
         </section>
       </div>
     </>

@@ -13,6 +13,8 @@ export interface DetectionRow {
   mosaic_bbox_y?: number | null;
   mosaic_bbox_width?: number | null;
   mosaic_bbox_height?: number | null;
+  lat?: number | null;
+  lng?: number | null;
 }
 
 export interface ProjectRow {
@@ -26,6 +28,16 @@ export interface ProjectRow {
   location?: string | null;
   notes?: string | null;
   orthomosaic_id?: string | null;
+  capture_source?: string | null;
+}
+
+export interface ProjectImageRow {
+  id: string;
+  project_id: string;
+  storage_path: string;
+  public_url: string | null;
+  original_filename: string | null;
+  created_at: string;
 }
 
 export interface OrthomosaicRow {
@@ -42,6 +54,19 @@ export interface OrthomosaicRow {
     north: number;
     crs?: string;
   } | null;
+  content_bounds_json?: {
+    west: number;
+    south: number;
+    east: number;
+    north: number;
+    crs?: string;
+  } | null;
+  content_crop_json?: {
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+  } | null;
   annotated_url: string | null;
   created_at: string;
 }
@@ -50,6 +75,7 @@ export interface ProjectPayload {
   project: ProjectRow;
   detections: DetectionRow[];
   orthomosaic?: OrthomosaicRow | null;
+  project_images?: ProjectImageRow[];
 }
 
 export const defectLabels: Record<string, string> = {

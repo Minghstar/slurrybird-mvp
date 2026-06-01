@@ -1,21 +1,13 @@
 import type { NextApiRequest, NextApiResponse } from "next";
 import formidable, { type File as FormidableFile } from "formidable";
 import fs from "fs/promises";
-import { explainAnalyzerUnreachable, getBackendAnalyzerUrl } from "../../../lib/backendConnection";
+import { callAnalyzeOrthomosaic, ORTHO_MAX_UPLOAD_BYTES, persistSegmentAnalysis } from "../../../lib/orthoAnalyze";
 import { getServiceSupabase } from "../../../lib/supabase/admin";
 
 export const config = {
   api: {
     bodyParser: false,
   },
-};
-
-type AnalyzeAPIResult = {
-  detections: { type: string; confidence: number; bbox: number[] }[];
-  summary: string;
-  severity: "Low" | "Medium" | "High";
-  annotated_image_base64: string;
-  annotated_image_url?: string | null;
 };
 
 function readField(fields: formidable.Fields, key: string) {
@@ -25,11 +17,16 @@ function readField(fields: formidable.Fields, key: string) {
   return "";
 }
 
-function extractImageFile(files: formidable.Files): FormidableFile | undefined {
-  const candidate = files.image ?? files.file;
-  if (!candidate) return undefined;
-  if (Array.isArray(candidate)) return candidate[0];
-  return candidate as FormidableFile;
+function extractOrthoFile(files: formidable.Files): FormidableFile | undefined {
+  const c = files.ortho ?? files.orthomosaic ?? files.file;
+  if (!c) return undefined;
+  return Array.isArray(c) ? c[0] : (c as FormidableFile);
+}
+
+function extractOptionalPhotos(files: formidable.Files): FormidableFile[] {
+  const c = files.photos ?? files.photo;
+  if (!c) return [];
+  return Array.isArray(c) ? c : [c as FormidableFile];
 }
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
@@ -37,15 +34,13 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     return res.status(405).json({ error: "Method not allowed" });
   }
 
-  const backendUrl = getBackendAnalyzerUrl();
-
   const form = formidable({
-    multiples: false,
-    maxFiles: 1,
-    maxFileSize: 20 * 1024 * 1024,
+    multiples: true,
+    maxFileSize: ORTHO_MAX_UPLOAD_BYTES,
+    maxTotalFileSize: ORTHO_MAX_UPLOAD_BYTES,
   });
 
-  let tempPath: string | undefined;
+  const tempPaths: string[] = [];
 
   try {
     const [fields, incomingFiles] = await new Promise<[formidable.Fields, formidable.Files]>((resolve, reject) => {
@@ -55,72 +50,28 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       });
     });
 
-    const nameRaw = readField(fields, "name");
-    const projectName = nameRaw.trim();
+    const projectName = readField(fields, "name").trim();
     if (!projectName) {
-      return res.status(400).json({ error: "Project name is required." });
+      return res.status(400).json({ error: "Segment name is required." });
     }
 
-    const uploaded = extractImageFile(incomingFiles);
-    if (!uploaded?.filepath || !uploaded.originalFilename) {
-      return res.status(400).json({ error: "An image upload is required." });
-    }
+    const notes = readField(fields, "notes").trim();
+    const location = readField(fields, "location").trim();
 
-    tempPath = uploaded.filepath;
-    const buf = await fs.readFile(uploaded.filepath);
-
-    const forward = new FormData();
-    const mime = uploaded.mimetype || "image/jpeg";
-    forward.append("file", new Blob([new Uint8Array(buf)], { type: mime }), uploaded.originalFilename);
-
-    let analyzeResp: Response;
-    try {
-      const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 180000);
-      analyzeResp = await fetch(`${backendUrl}/analyze`, {
-        method: "POST",
-        body: forward,
-        signal: controller.signal,
-      });
-      clearTimeout(timeout);
-    } catch (e: unknown) {
-      const aborted = typeof e === "object" && e !== null && (e as { name?: string }).name === "AbortError";
-      if (aborted) {
-        return res.status(504).json({
-          error:
-            `Analyzer at ${backendUrl} did not respond within 3 minutes.\n\n` +
-            "Try a smaller image or restart the backend (uvicorn).",
-        });
-      }
-      return res.status(503).json({ error: explainAnalyzerUnreachable(backendUrl, e) });
-    }
-
-    let analysis: AnalyzeAPIResult;
-    try {
-      const raw = await analyzeResp.text();
-      analysis = JSON.parse(raw) as AnalyzeAPIResult;
-    } catch {
-      return res.status(502).json({
-        error: `Analyzer returned non-JSON (HTTP ${analyzeResp.status}). Expected FastAPI JSON from ${backendUrl}/analyze — check BACKEND_URL.`,
+    const orthoUpload = extractOrthoFile(incomingFiles);
+    if (!orthoUpload?.filepath) {
+      return res.status(400).json({
+        error: "A georeferenced GeoTIFF (.tif / .tiff) is required. Export from Pix4D, ODM, or clip public NAIP for demos.",
       });
     }
 
-    if (!analyzeResp.ok) {
-      const detailUnknown = (analysis as unknown as { detail?: unknown }).detail;
-      const flat =
-        typeof detailUnknown === "string"
-          ? detailUnknown
-          : Array.isArray(detailUnknown) && typeof detailUnknown[0]?.msg === "string"
-            ? String(detailUnknown[0]?.msg)
-            : "Analyzer rejected the imagery.";
-      return res.status(analyzeResp.status >= 400 ? analyzeResp.status : 500).json({ error: flat });
+    const orthoName = (orthoUpload.originalFilename || "").toLowerCase();
+    if (!orthoName.endsWith(".tif") && !orthoName.endsWith(".tiff")) {
+      return res.status(400).json({ error: "Orthomosaic must be a GeoTIFF (.tif / .tiff)." });
     }
 
-    if (!analysis.annotated_image_base64 || analysis.annotated_image_base64.length < 32) {
-      return res.status(502).json({
-        error: `Analyzer response from ${backendUrl} is missing annotated_image_base64; cannot save results.`,
-      });
-    }
+    tempPaths.push(orthoUpload.filepath);
+    const orthoBuf = await fs.readFile(orthoUpload.filepath);
 
     const supabase = getServiceSupabase();
 
@@ -128,86 +79,70 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       .from("projects")
       .insert({
         name: projectName,
-        severity: analysis.severity,
-        summary: analysis.summary,
+        notes: notes || null,
+        location: location || null,
+        severity: null,
+        summary: null,
         original_image_url: null,
         annotated_image_url: null,
+        capture_source: "ortho_upload",
       })
-      .select("*")
+      .select("id")
       .single();
 
     if (projErr || !proj?.id) {
-      return res.status(500).json({ error: projErr?.message || "Unable to persist the project metadata." });
+      return res.status(500).json({ error: projErr?.message || "Could not create segment project." });
     }
 
-    const extMatch = /\.(jpe?g|png)$/i.exec(uploaded.originalFilename);
-    const ext = extMatch && extMatch[1].toLowerCase().startsWith("jp") ? ".jpg" : extMatch ? ".png" : ".jpg";
-
-    const originalPath = `${proj.id}/original${ext}`;
-    const annotatedBuffer = Buffer.from(analysis.annotated_image_base64, "base64");
-    const annotatedPath = `${proj.id}/annotated.png`;
-
-    const { error: upOrigErr } = await supabase.storage.from("projects").upload(originalPath, buf, {
-      contentType: mime,
-      upsert: true,
-    });
-    const { error: upAnnErr } = await supabase.storage.from("projects").upload(annotatedPath, annotatedBuffer, {
-      contentType: "image/png",
-      upsert: true,
-    });
-
-    if (upOrigErr || upAnnErr) {
-      return res
-        .status(500)
-        .json({ error: upOrigErr?.message || upAnnErr?.message || "Supabase rejected the image uploads." });
+    const analyzed = await callAnalyzeOrthomosaic(orthoBuf, orthoUpload.originalFilename || "ortho.tif");
+    if ("error" in analyzed) {
+      await supabase.from("projects").delete().eq("id", proj.id);
+      return res.status(analyzed.status).json({ error: analyzed.error });
     }
 
-    const { data: publicOriginal } = supabase.storage.from("projects").getPublicUrl(originalPath);
-    const { data: publicAnnotated } = supabase.storage.from("projects").getPublicUrl(annotatedPath);
-
-    const { error: updateErr } = await supabase
-      .from("projects")
-      .update({
-        original_image_url: publicOriginal.publicUrl,
-        annotated_image_url: publicAnnotated.publicUrl,
-      })
-      .eq("id", proj.id);
-
-    if (updateErr) {
-      return res.status(500).json({ error: updateErr.message });
+    const persisted = await persistSegmentAnalysis(supabase, proj.id, orthoBuf, analyzed.analysis);
+    if ("error" in persisted) {
+      await supabase.from("projects").delete().eq("id", proj.id);
+      return res.status(persisted.status).json({ error: persisted.error });
     }
 
-    const detectionRows =
-      analysis.detections?.map((d) => {
-        const bx = Number(d.bbox?.[0] ?? 0);
-        const by = Number(d.bbox?.[1] ?? 0);
-        const bw = Number(d.bbox?.[2] ?? 1);
-        const bh = Number(d.bbox?.[3] ?? 1);
-        return {
+    const optionalPhotos = extractOptionalPhotos(incomingFiles);
+    for (const photo of optionalPhotos) {
+      if (!photo.filepath || !photo.originalFilename) continue;
+      const lower = photo.originalFilename.toLowerCase();
+      if (!/\.(jpe?g|png)$/i.test(lower)) continue;
+      tempPaths.push(photo.filepath);
+      const photoBuf = await fs.readFile(photo.filepath);
+      const mime = photo.mimetype || (lower.endsWith(".png") ? "image/png" : "image/jpeg");
+      const path = `${proj.id}/photos/${Date.now()}-${photo.originalFilename.replace(/[^\w.-]+/g, "_")}`;
+      const { error: upErr } = await supabase.storage.from("projects").upload(path, photoBuf, {
+        contentType: mime,
+        upsert: true,
+      });
+      if (!upErr) {
+        const { data: pub } = supabase.storage.from("projects").getPublicUrl(path);
+        const { error: imgRowErr } = await supabase.from("project_images").insert({
           project_id: proj.id,
-          type: d.type,
-          confidence: Math.min(1, Math.max(0, Number(d.confidence))),
-          bbox_x: Math.round(bx),
-          bbox_y: Math.round(by),
-          bbox_width: Math.max(1, Math.round(bw)),
-          bbox_height: Math.max(1, Math.round(bh)),
-        };
-      }) ?? [];
-
-    if (detectionRows.length) {
-      const { error: detErr } = await supabase.from("detections").insert(detectionRows);
-      if (detErr) {
-        return res.status(500).json({ error: detErr.message });
+          storage_path: path,
+          public_url: pub.publicUrl,
+          original_filename: photo.originalFilename,
+        });
+        if (imgRowErr?.message.includes("project_images")) {
+          // Optional table — run supabase/schema_segment.sql to persist field photos
+        }
       }
     }
 
-    return res.status(200).json({ projectId: proj.id });
+    return res.status(200).json({ projectId: proj.id, orthomosaicId: persisted.orthomosaicId });
   } catch (e) {
     const message = e instanceof Error ? e.message : "Unexpected server error";
-    return res.status(500).json({ error: message });
+    const tooLarge = message.includes("maxTotalFileSize") || message.includes("maxFileSize");
+    return res.status(tooLarge ? 413 : 500).json({
+      error: tooLarge
+        ? `GeoTIFF exceeds the ${Math.round(ORTHO_MAX_UPLOAD_BYTES / (1024 * 1024 * 1024))} GB upload limit. Clip the raster in QGIS and try again.`
+        : message,
+    });
   } finally {
-    if (tempPath) {
-      await fs.unlink(tempPath).catch(() => undefined);
-    }
+    await Promise.all(tempPaths.map((p) => fs.unlink(p).catch(() => undefined)));
   }
 }

@@ -49,6 +49,8 @@ class OrthoAnalyzeResponse(BaseModel):
     mosaic_height: int
     tiles_processed: int
     bounds: Optional[dict[str, Any]] = None
+    content_bounds: Optional[dict[str, Any]] = None
+    content_crop: Optional[dict[str, int]] = None
 
 
 class PhotogrammetryJobCreate(BaseModel):
@@ -135,7 +137,22 @@ def create_app(provider: DetectionProvider | None = None) -> FastAPI:
     @app.get("/health")
     def health() -> dict:
         backend = os.getenv("DETECTION_BACKEND", "opencv")
-        return {"ok": True, "detection_backend": backend}
+        rasterio_ok = False
+        try:
+            import rasterio  # noqa: F401
+
+            rasterio_ok = True
+        except ImportError:
+            pass
+        from detection_provider import heuristic_detections_enabled
+
+        return {
+            "ok": True,
+            "detection_backend": backend,
+            "rasterio": rasterio_ok,
+            "distress_detection_active": backend in ("yolo", "roboflow")
+            or (backend == "opencv" and heuristic_detections_enabled()),
+        }
 
     @app.post("/analyze", response_model=AnalyzeResponse)
     async def analyze(file: UploadFile = File(...)) -> AnalyzeResponse:
@@ -188,10 +205,10 @@ def create_app(provider: DetectionProvider | None = None) -> FastAPI:
 
         _, buf = cv2.imencode(".png", ortho.annotated_bgr)
         b64 = base64.standard_b64encode(buf.tobytes()).decode("ascii")
-        bounds_dict = None
-        if ortho.bounds:
-            b = ortho.bounds
-            bounds_dict = {
+        def _bounds_dict(b: GeoBounds | None) -> dict[str, Any] | None:
+            if not b:
+                return None
+            return {
                 "west": b.west,
                 "south": b.south,
                 "east": b.east,
@@ -207,7 +224,9 @@ def create_app(provider: DetectionProvider | None = None) -> FastAPI:
             mosaic_width=ortho.mosaic_width,
             mosaic_height=ortho.mosaic_height,
             tiles_processed=ortho.tiles_processed,
-            bounds=bounds_dict,
+            bounds=_bounds_dict(ortho.bounds),
+            content_bounds=_bounds_dict(ortho.content_bounds),
+            content_crop=ortho.content_crop,
         )
 
     @app.post("/photogrammetry/jobs", response_model=PhotogrammetryJobResponse)

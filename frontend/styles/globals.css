@@ -29,3 +29,14 @@ body {
 .sb-btn-accent {
   @apply sb-btn bg-gradient-to-r from-safety to-amber-300 text-charcoal-deep;
 }
+
+/* Leaflet + Tailwind: preflight shrinks tile/overlay images to 0-width */
+.leaflet-container img {
+  max-width: none !important;
+  max-height: none !important;
+}
+
+.leaflet-container {
+  width: 100%;
+  font-family: inherit;
+}

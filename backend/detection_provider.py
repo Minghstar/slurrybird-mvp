@@ -1,7 +1,8 @@
 """
 Detection provider abstraction for SlurryBird.ai.
 
-MVP: OpenCV heuristics (edges, contours) produce placeholder detections.
+MVP: OpenCV backend georeferences orthomosaics; distress boxes require YOLO/Roboflow or
+OPENCV_HEURISTIC_DETECTIONS=1 (dev-only edge heuristics, not real crack detection).
 
 Future integration (replace OpenCVPlaceholderProvider with a new class):
 - YOLOv8: load Ultralytics model, run inference, map class IDs to DefectType.
@@ -15,6 +16,7 @@ Steps to plug in YOLO/Roboflow:
 
 from __future__ import annotations
 
+import os
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from enum import Enum
@@ -24,6 +26,16 @@ import cv2
 import numpy as np
 
 SeverityLevel = Literal["Low", "Medium", "High"]
+
+_NO_MODEL_SUMMARY = (
+    "Imagery processed successfully. Automated distress detection is not enabled in this build — "
+    "configure DETECTION_BACKEND=yolo or roboflow with a trained pavement model for crack cues."
+)
+
+
+def heuristic_detections_enabled() -> bool:
+    """Dev-only fake boxes from Canny edges; off by default so maps are not littered with false cracks."""
+    return os.getenv("OPENCV_HEURISTIC_DETECTIONS", "").strip().lower() in ("1", "true", "yes")
 
 
 class DefectType(str, Enum):
@@ -126,6 +138,60 @@ _BBOX_COLORS = {
 }
 
 
+# Pixels at or below this max channel value are treated as empty padding (not pavement).
+_CONTENT_MIN_CHANNEL = 22
+# Shrink valid region so Canny does not fire on imagery ↔ black borders.
+_EDGE_MASK_ERODE_PX = 5
+
+
+def build_content_mask(bgr: np.ndarray, nodata: float | None = None) -> np.ndarray:
+    """
+    True where the pixel is real imagery (not black fill or raster nodata).
+
+    GeoTIFF exports often use a rectangular canvas: pavement inside, black outside.
+    """
+    if bgr.ndim != 3 or bgr.shape[2] < 3:
+        raise ValueError("build_content_mask expects a BGR/RGB image with 3 channels")
+
+    invalid = np.max(bgr, axis=2) <= _CONTENT_MIN_CHANNEL
+    if nodata is not None and not (isinstance(nodata, float) and np.isnan(nodata)):
+        if np.issubdtype(bgr.dtype, np.floating):
+            invalid |= np.all(np.isclose(bgr.astype(np.float64), float(nodata), atol=1e-3), axis=2)
+        else:
+            nodata_i = int(round(float(nodata)))
+            invalid |= np.all(bgr == nodata_i, axis=2)
+
+    return ~invalid
+
+
+def mask_for_edge_detection(valid: np.ndarray) -> np.ndarray:
+    """Erode valid mask so edge detection ignores the padding boundary."""
+    if not np.any(valid):
+        return valid
+    k = _EDGE_MASK_ERODE_PX * 2 + 1
+    kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (k, k))
+    eroded = cv2.erode(valid.astype(np.uint8), kernel, iterations=1)
+    return eroded.astype(bool)
+
+
+def bbox_mostly_valid(valid: np.ndarray, x: int, y: int, w: int, h: int, min_fraction: float = 0.55) -> bool:
+    """Reject boxes that sit on black/nodata padding."""
+    H, W = valid.shape[:2]
+    x2 = min(W, x + w)
+    y2 = min(H, y + h)
+    if x >= W or y >= H or x2 <= x or y2 <= y:
+        return False
+    region = valid[y:y2, x:x2]
+    if region.size == 0:
+        return False
+    if float(np.mean(region)) < min_fraction:
+        return False
+    cy, cx = y + h // 2, x + w // 2
+    if cy < 0 or cy >= H or cx < 0 or cx >= W:
+        return False
+    return bool(valid[cy, cx])
+
+
 def _draw_annotated(bgr: np.ndarray, findings: List[DefectFinding]) -> np.ndarray:
     annotated = bgr.copy()
     for f in findings:
@@ -148,17 +214,31 @@ def _draw_annotated(bgr: np.ndarray, findings: List[DefectFinding]) -> np.ndarra
 
 class OpenCVPlaceholderProvider(DetectionProvider):
     """
-    Heuristic OpenCV pipeline: Canny edges + contour shapes → mock categories + bboxes.
+    Default: georef/preview only (no defect boxes). Optional dev heuristics via OPENCV_HEURISTIC_DETECTIONS=1.
 
-    Replace this class with a model-backed provider when you add YOLO/Roboflow.
+    Replace with YOLO/Roboflow for production distress detection.
     """
 
     def analyze(self, image_bytes: bytes) -> AnalysisResult:
         bgr = _decode_bgr(image_bytes)
+        if not heuristic_detections_enabled():
+            return AnalysisResult(
+                detections=[],
+                summary=_NO_MODEL_SUMMARY,
+                severity="Low",
+                annotated_bgr=bgr.copy(),
+            )
+        return self._analyze_heuristic(bgr)
+
+    def _analyze_heuristic(self, bgr: np.ndarray) -> AnalysisResult:
         H, W = bgr.shape[:2]
+        valid = build_content_mask(bgr)
+        edge_region = mask_for_edge_detection(valid)
+
         gray = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY)
         blurred = cv2.GaussianBlur(gray, (5, 5), 0)
         edges = cv2.Canny(blurred, 50, 150)
+        edges[~edge_region] = 0
 
         # Dilate to connect crack fragments
         kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (3, 3))
@@ -166,8 +246,9 @@ class OpenCVPlaceholderProvider(DetectionProvider):
         contours, _ = cv2.findContours(dilated, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
 
         findings: List[DefectFinding] = []
-        min_area = max(120, int(0.0005 * W * H))
-        max_area = int(0.35 * W * H)
+        valid_pixels = int(np.count_nonzero(valid))
+        min_area = max(120, int(0.0005 * max(valid_pixels, 1)))
+        max_area = int(0.35 * max(valid_pixels, W * H))
 
         for cnt in contours:
             area = cv2.contourArea(cnt)
@@ -177,6 +258,8 @@ class OpenCVPlaceholderProvider(DetectionProvider):
             if w < 3 or h < 3:
                 continue
             x, y, w, h = _clamp_bbox(x, y, w, h, W, H)
+            if not bbox_mostly_valid(valid, x, y, w, h):
+                continue
             peri = cv2.arcLength(cnt, True) or 1.0
             compact = (area * 4 * np.pi) / (peri * peri + 1e-6)
             aspect = float(w) / float(h + 1e-6)
@@ -210,10 +293,6 @@ class OpenCVPlaceholderProvider(DetectionProvider):
 
         # Merge heavily overlapping boxes (NMS-lite for duplicate contours)
         findings = self._merge_overlapping(findings)
-
-        # If very few contours, synthesize light demo markers so dashboards aren’t empty
-        if len(findings) < 2:
-            findings.extend(self._synthetic_demo_boxes(W, H))
 
         count_by: dict = {t: 0 for t in DefectType}
         for f in findings:
@@ -252,22 +331,6 @@ class OpenCVPlaceholderProvider(DetectionProvider):
                 continue
             kept.append(f)
         return kept[:25]
-
-    def _synthetic_demo_boxes(self, W: int, H: int) -> List[DefectFinding]:
-        """Small deterministic demo boxes when the image yields almost no edges."""
-        wbox, hbox = max(30, W // 14), max(20, H // 18)
-        return [
-            DefectFinding(
-                type=DefectType.CRACK,
-                confidence=0.72,
-                bbox=BoundingBox(x=int(W * 0.15), y=int(H * 0.55), width=wbox * 3, height=hbox // 2),
-            ),
-            DefectFinding(
-                type=DefectType.SURFACE_WEAR,
-                confidence=0.61,
-                bbox=BoundingBox(x=int(W * 0.45), y=int(H * 0.35), width=wbox * 2, height=int(hbox * 1.2)),
-            ),
-        ]
 
 
 # YOLOv8 / Roboflow: see detection_ml.py and detection_factory.py (DETECTION_BACKEND env).

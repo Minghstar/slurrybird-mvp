@@ -24,7 +24,7 @@ export function Layout({ children }: LayoutProps) {
             </Link>
             <nav className="flex items-center gap-3 text-sm text-cream-muted">
               <Link className="hover:text-cream" href="/upload">
-                New inspection
+                New segment
               </Link>
             </nav>
           </div>

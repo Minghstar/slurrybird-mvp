@@ -1,7 +1,12 @@
 import type { NextApiRequest, NextApiResponse } from "next";
 import { explainAnalyzerUnreachable, getBackendAnalyzerUrl } from "../../lib/backendConnection";
 
-type HealthResponse = { ok: boolean; backendUrl: string; message?: string };
+type HealthResponse = {
+  ok: boolean;
+  backendUrl: string;
+  rasterio?: boolean;
+  message?: string;
+};
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse<HealthResponse>) {
   if (req.method !== "GET") {
@@ -24,7 +29,12 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse<
         message: `Analyzer responded with HTTP ${r.status} at ${healthUrl}`,
       });
     }
-    return res.status(200).json({ ok: true, backendUrl });
+    const body = (await r.json()) as { rasterio?: boolean };
+    return res.status(200).json({
+      ok: true,
+      backendUrl,
+      rasterio: Boolean(body.rasterio),
+    });
   } catch (e) {
     return res.status(200).json({
       ok: false,

@@ -1,6 +1,12 @@
 import type { NextApiRequest, NextApiResponse } from "next";
 import { getServiceSupabase } from "../../../lib/supabase/admin";
-import type { DetectionRow, OrthomosaicRow, ProjectPayload, ProjectRow } from "../../../lib/types";
+import type {
+  DetectionRow,
+  OrthomosaicRow,
+  ProjectImageRow,
+  ProjectPayload,
+  ProjectRow,
+} from "../../../lib/types";
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse<ProjectPayload | { error: string }>) {
   if (req.method !== "GET") {
@@ -38,30 +44,37 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse<
       return res.status(500).json({ error: detErr.message });
     }
 
+    let orthomosaic: OrthomosaicRow | null = null;
+    if (project.orthomosaic_id) {
+      const { data: ortho } = await supabase
+        .from("orthomosaics")
+        .select("*")
+        .eq("id", project.orthomosaic_id)
+        .maybeSingle();
+      orthomosaic = (ortho as OrthomosaicRow | null) ?? null;
+    } else {
+      const { data: ortho } = await supabase
+        .from("orthomosaics")
+        .select("*")
+        .eq("project_id", id)
+        .order("created_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      orthomosaic = (ortho as OrthomosaicRow | null) ?? null;
+    }
+
+    const { data: images } = await supabase
+      .from("project_images")
+      .select("*")
+      .eq("project_id", id)
+      .order("created_at", { ascending: true });
+
     const payload: ProjectPayload = {
       project: project as ProjectRow,
       detections: (detections ?? []) as DetectionRow[],
+      orthomosaic,
+      project_images: (images ?? []) as ProjectImageRow[],
     };
-
-    if (req.query.include === "ortho") {
-      if (project.orthomosaic_id) {
-        const { data: ortho } = await supabase
-          .from("orthomosaics")
-          .select("*")
-          .eq("id", project.orthomosaic_id)
-          .maybeSingle();
-        payload.orthomosaic = (ortho as OrthomosaicRow | null) ?? null;
-      } else {
-        const { data: ortho } = await supabase
-          .from("orthomosaics")
-          .select("*")
-          .eq("project_id", id)
-          .order("created_at", { ascending: false })
-          .limit(1)
-          .maybeSingle();
-        payload.orthomosaic = (ortho as OrthomosaicRow | null) ?? null;
-      }
-    }
 
     return res.status(200).json(payload);
   } catch (e) {

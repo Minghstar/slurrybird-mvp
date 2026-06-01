@@ -12,7 +12,6 @@ function loadImage(url: string): Promise<HTMLImageElement> {
   });
 }
 
-/** Encode as JPEG for compact, reliable embedding with jsPDF. */
 function jpegDataUrlFromImage(img: HTMLImageElement, quality = 0.92): string {
   const canvas = document.createElement("canvas");
   canvas.width = img.naturalWidth;
@@ -35,14 +34,22 @@ function countByType(detections: DetectionRow[]) {
 }
 
 export async function downloadInspectionPdf(project: ProjectRow, detections: DetectionRow[]) {
-  if (!project.original_image_url || !project.annotated_image_url) {
-    throw new Error("Images are missing; cannot export PDF yet.");
+  if (!project.annotated_image_url) {
+    throw new Error("Annotated orthomosaic preview is missing; cannot export PDF yet.");
   }
 
-  const [origImg, annoImg] = await Promise.all([
-    loadImage(project.original_image_url),
-    loadImage(project.annotated_image_url),
-  ]);
+  const imagesToEmbed: { caption: string; url: string }[] = [];
+  if (project.original_image_url) {
+    imagesToEmbed.push({ caption: "Reference capture", url: project.original_image_url });
+  }
+  imagesToEmbed.push({ caption: "Annotated orthomosaic (preview)", url: project.annotated_image_url });
+
+  const loaded = await Promise.all(
+    imagesToEmbed.map(async (item) => ({
+      caption: item.caption,
+      img: await loadImage(item.url),
+    })),
+  );
 
   const doc = new jsPDF({ unit: "pt", format: "a4" });
   const pageW = doc.internal.pageSize.getWidth();
@@ -54,23 +61,27 @@ export async function downloadInspectionPdf(project: ProjectRow, detections: Det
   doc.setTextColor(244, 241, 234);
   doc.setFont("helvetica", "bold");
   doc.setFontSize(18);
-  doc.text("SlurryBird.ai — Pavement Inspection", margin, 44);
+  doc.text("SlurryBird.ai — Segment inspection", margin, 44);
 
   doc.setTextColor(27, 31, 36);
   y = 90;
   doc.setFontSize(13);
-  doc.text(`Project: ${project.name}`, margin, y);
+  doc.text(`Segment: ${project.name}`, margin, y);
   y += 18;
   doc.setFontSize(11);
   doc.setFont("helvetica", "normal");
+  if (project.location) {
+    doc.text(`Location: ${project.location}`, margin, y);
+    y += 16;
+  }
   doc.text(`Inspection date: ${new Date(project.created_at).toLocaleString()}`, margin, y);
   y += 16;
   doc.text(`Severity: ${project.severity ?? "Unknown"}`, margin, y);
-  y += 24;
+  y += 22;
 
   const counts = countByType(detections);
   doc.setFont("helvetica", "bold");
-  doc.text("Issue counts", margin, y);
+  doc.text("Flagged cues (verify in field)", margin, y);
   y += 14;
   doc.setFont("helvetica", "normal");
   for (const [type, qty] of Object.entries(counts)) {
@@ -84,7 +95,7 @@ export async function downloadInspectionPdf(project: ProjectRow, detections: Det
   y += 10;
 
   doc.setFont("helvetica", "bold");
-  doc.text("AI-assisted summary", margin, y);
+  doc.text("Summary", margin, y);
   y += 14;
   doc.setFont("helvetica", "normal");
   const summary = project.summary || "No summary available.";
@@ -102,39 +113,52 @@ export async function downloadInspectionPdf(project: ProjectRow, detections: Det
   const maxImgW = pageW - margin * 2;
   const captionH = 16;
 
-  const drawSized = (
-    caption: string,
-    img: HTMLImageElement,
-    startY: number,
-  ): number => {
-    let cursor = startY;
+  for (const { caption, img } of loaded) {
     doc.setFont("helvetica", "bold");
-    doc.text(caption, margin, cursor);
-    cursor += captionH;
+    doc.text(caption, margin, y);
+    y += captionH;
     const ratio = img.height / img.width;
     const drawW = maxImgW;
     const drawH = drawW * ratio;
-    if (cursor + drawH > doc.internal.pageSize.getHeight() - margin) {
+    if (y + drawH > doc.internal.pageSize.getHeight() - margin) {
       doc.addPage();
-      cursor = margin;
-      doc.text(caption, margin, cursor);
-      cursor += captionH;
+      y = margin;
+      doc.text(caption, margin, y);
+      y += captionH;
     }
-    const dataUrl = jpegDataUrlFromImage(img);
-    doc.addImage(dataUrl, "JPEG", margin, cursor, drawW, drawH);
-    return cursor + drawH + 20;
-  };
+    doc.addImage(jpegDataUrlFromImage(img), "JPEG", margin, y, drawW, drawH);
+    y += drawH + 20;
+  }
 
-  y = drawSized("Original capture", origImg, y);
-  drawSized("Annotated analysis", annoImg, y);
+  doc.setFontSize(9);
+  doc.setTextColor(100, 100, 100);
+  doc.text("AI-assisted output — licensed engineer review required.", margin, doc.internal.pageSize.getHeight() - 24);
 
-  doc.save(`${project.name.replace(/\s+/g, "-")}-inspection.pdf`);
+  doc.save(`${project.name.replace(/\s+/g, "-")}-segment-inspection.pdf`);
 }
 
 export function downloadDetectionsCsv(project: ProjectRow, detections: DetectionRow[]) {
-  const header = ["defect_type", "confidence", "bbox_x", "bbox_y", "bbox_width", "bbox_height"];
+  const header = [
+    "defect_type",
+    "confidence",
+    "lat",
+    "lng",
+    "mosaic_bbox_x",
+    "mosaic_bbox_y",
+    "mosaic_bbox_width",
+    "mosaic_bbox_height",
+  ];
   const rows = detections.map((d) =>
-    [d.type, d.confidence, d.bbox_x, d.bbox_y, d.bbox_width, d.bbox_height].join(","),
+    [
+      d.type,
+      d.confidence,
+      d.lat ?? "",
+      d.lng ?? "",
+      d.mosaic_bbox_x ?? "",
+      d.mosaic_bbox_y ?? "",
+      d.mosaic_bbox_width ?? "",
+      d.mosaic_bbox_height ?? "",
+    ].join(","),
   );
   const csv = [header.join(","), ...rows].join("\n");
   const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
@@ -142,6 +166,37 @@ export function downloadDetectionsCsv(project: ProjectRow, detections: Detection
   const a = document.createElement("a");
   a.href = url;
   a.download = `${project.name.replace(/\s+/g, "-")}-detections.csv`;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+export function downloadDetectionsGeoJson(project: ProjectRow, detections: DetectionRow[]) {
+  const features = detections
+    .filter((d) => d.lat != null && d.lng != null)
+    .map((d) => ({
+      type: "Feature" as const,
+      geometry: {
+        type: "Point" as const,
+        coordinates: [d.lng!, d.lat!],
+      },
+      properties: {
+        type: d.type,
+        confidence: d.confidence,
+        label: defectLabels[d.type] ?? d.type,
+        project: project.name,
+      },
+    }));
+
+  const geojson = {
+    type: "FeatureCollection" as const,
+    features,
+  };
+
+  const blob = new Blob([JSON.stringify(geojson, null, 2)], { type: "application/geo+json" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `${project.name.replace(/\s+/g, "-")}-detections.geojson`;
   a.click();
   URL.revokeObjectURL(url);
 }
